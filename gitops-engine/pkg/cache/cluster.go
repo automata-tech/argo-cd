@@ -1025,15 +1025,20 @@ func (c *clusterCache) reconcileAPIServiceWatches(group string, waitForGroup boo
 		}, func() (bool, error) {
 			// Read before the watch pass, else a group served after it ends the loop unwatched.
 			discovered := waitForGroup && group != "" && c.isGroupDiscovered(group)
-			if err := runSynced(&c.lock, func() error {
+			watchErr := runSynced(&c.lock, func() error {
 				return c.startMissingWatches()
-			}); err != nil {
-				c.log.Error(err, "Failed to start missing watches after APIService event")
+			})
+			if watchErr != nil {
+				c.log.Error(watchErr, "Failed to start missing watches after APIService event")
 			}
 			if err := c.reloadOpenAPISchema(); err != nil {
 				c.log.Error(err, "Failed to reload open api schema after APIService event")
 			}
-			return !waitForGroup || group == "" || discovered || c.isGroupWatched(group), nil
+			if !waitForGroup || group == "" {
+				return true, nil
+			}
+			// A failed watch pass may have skipped the group's kinds, so retry it.
+			return watchErr == nil && (discovered || c.isGroupWatched(group)), nil
 		})
 		if err != nil {
 			c.log.Info("Aggregated API group is not served by discovery yet after retries; it will be picked up on the next resync", "group", group)
