@@ -5,7 +5,7 @@ version: 2.1
 # (atmta028 software-artifacts), the same way claudtainer does: each arch is
 # built natively (no QEMU), then both are combined into one manifest list.
 #
-# Runs only on tags like v3.6.1-waves. The ECR repository's lifecycle policy
+# Runs only on tags like v3.6.1-waves or v3.6.1-waves.1. The ECR repository's lifecycle policy
 # (terragrunt-infra aws/atmta028/eu-west-1/ecr-repositories) keeps only the
 # v3.6.1-waves* tags, so anything else pushed there expires after 1 day.
 
@@ -111,7 +111,7 @@ workflows:
             branches:
               ignore: /.*/
             tags:
-              only: /^v[0-9]+\.[0-9]+\.[0-9]+-waves$/
+              only: /^v[0-9]+\.[0-9]+\.[0-9]+-waves(\.[0-9]+)?$/
       - build_arm64_container:
           context: [aws-oidc-roles]
           filters: *tag-filters
