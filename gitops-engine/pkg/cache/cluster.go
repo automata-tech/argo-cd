@@ -1068,7 +1068,12 @@ func (c *clusterCache) deleteAPIService(name string) {
 }
 
 func (c *clusterCache) isGroupDiscovered(group string) bool {
-	serverResources, err := c.kubectl.GetServerResources(c.config, true)
+	// Invalidate replaces config and kubectl under c.lock; snapshot them so the
+	// network call below runs without holding it.
+	c.lock.RLock()
+	config, kubectl := c.config, c.kubectl
+	c.lock.RUnlock()
+	serverResources, err := kubectl.GetServerResources(config, true)
 	if err != nil {
 		return false
 	}
