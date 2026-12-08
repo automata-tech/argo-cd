@@ -33,6 +33,7 @@ type MockKubectlCmd struct {
 	Version         string
 	DynamicClient   dynamic.Interface
 
+	getAPIResourcesFunc            *func(config *rest.Config, preferred bool, filter kube.ResourceFilter) ([]kube.APIResourceInfo, error)
 	convertToVersionFunc           *func(obj *unstructured.Unstructured, group, version string) (*unstructured.Unstructured, error)
 	getResourceFunc                *func(ctx context.Context, config *rest.Config, gvk schema.GroupVersionKind, name string, namespace string) (*unstructured.Unstructured, error)
 	loadOpenAPISchemaFunc          *func(config *rest.Config) (openapi.Resources, *managedfields.GvkParser, error)
@@ -48,6 +49,12 @@ func (k *MockKubectlCmd) WithConvertToVersionFunc(convertToVersionFunc func(*uns
 // WithGetResourceFunc overrides the default ConvertToVersion behavior.
 func (k *MockKubectlCmd) WithGetResourceFunc(getResourcefunc func(context.Context, *rest.Config, schema.GroupVersionKind, string, string) (*unstructured.Unstructured, error)) *MockKubectlCmd {
 	k.getResourceFunc = &getResourcefunc
+	return k
+}
+
+// WithGetAPIResourcesFunc overrides the default GetAPIResources behavior.
+func (k *MockKubectlCmd) WithGetAPIResourcesFunc(getAPIResourcesFunc func(*rest.Config, bool, kube.ResourceFilter) ([]kube.APIResourceInfo, error)) *MockKubectlCmd {
+	k.getAPIResourcesFunc = &getAPIResourcesFunc
 	return k
 }
 
@@ -67,7 +74,10 @@ func (k *MockKubectlCmd) NewDynamicClient(_ *rest.Config) (dynamic.Interface, er
 	return k.DynamicClient, nil
 }
 
-func (k *MockKubectlCmd) GetAPIResources(_ *rest.Config, _ bool, _ kube.ResourceFilter) ([]kube.APIResourceInfo, error) {
+func (k *MockKubectlCmd) GetAPIResources(config *rest.Config, preferred bool, filter kube.ResourceFilter) ([]kube.APIResourceInfo, error) {
+	if k.getAPIResourcesFunc != nil {
+		return (*k.getAPIResourcesFunc)(config, preferred, filter)
+	}
 	return k.APIResources, nil
 }
 

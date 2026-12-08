@@ -1347,6 +1347,36 @@ func TestReconcileAPIServiceWatches_GroupServedAfterWatchPassIsWatched(t *testin
 	assert.True(t, cluster.isGroupWatched("batch"), "a group served after the watch pass should be watched on the next attempt")
 }
 
+func TestReconcileAPIServiceWatches_RetriesFailedWatchPass(t *testing.T) {
+	cluster := newCluster(t)
+	require.NoError(t, cluster.EnsureSynced())
+
+	mockKube := cluster.kubectl.(*kubetest.MockKubectlCmd)
+	serverResources, err := mockKube.GetServerResources(nil, false)
+	require.NoError(t, err)
+	mockKube.ServerResources = append(serverResources, &metav1.APIResourceList{
+		GroupVersion: "metrics.k8s.io/v1beta1",
+		APIResources: []metav1.APIResource{{
+			Name:  "nodes",
+			Kind:  "NodeMetrics",
+			Verbs: []string{"get", "list"},
+		}},
+	})
+
+	// The group is already served, but the first watch pass fails: that alone
+	// must not end the retries, or kinds it skipped would stay unwatched.
+	var calls atomic.Int32
+	mockKube.WithGetAPIResourcesFunc(func(_ *rest.Config, _ bool, _ kube.ResourceFilter) ([]kube.APIResourceInfo, error) {
+		if calls.Add(1) == 1 {
+			return nil, errors.New("transient discovery error")
+		}
+		return mockKube.APIResources, nil
+	})
+
+	cluster.reconcileAPIServiceWatches("metrics.k8s.io", true)
+	assert.Equal(t, int32(2), calls.Load(), "a failed watch pass should be retried once and then stop")
+}
+
 func TestReconcileAPIServiceWatches_Singleflight(t *testing.T) {
 	cluster := newCluster(t)
 	require.NoError(t, cluster.EnsureSynced())
